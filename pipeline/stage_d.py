@@ -1,19 +1,20 @@
 # stage_d.py: the ice-age world.
 #
-#   site/data/depth.png   for every sea pixel of the land mask, how far below today's sea level the
+#   data/depth.png        for every sea pixel of the land mask, how far below today's sea level the
 #                         sea floor lies, in metres (1..150; 255 = deeper or never dry; 0 = land today)
-#   site/data/paleo.json  sea level through time, and the ice sheets every 2,500 years as run lengths
+#   data/paleo.json       sea level through time, and the ice sheets every 2,500 years as run lengths
 #
 # Sources (all public, fetched from GitHub mirrors):
-#   ETOPO5 5-minute relief (NOAA 1988)                 raw_paleo/ferret/data/etopo5.cdf
-#   ice margins of PaleoMIST 1.0 (Gowan et al. 2021)   raw_paleo/icesheet/global/<region>/margins/<years>.gmt
-#   sea-level stack (Spratt & Lisiecki 2016)           raw_paleo/folio/data-raw/spratt2016.txt
-import json, base64, numpy as np
+#   ETOPO5 5-minute relief (NOAA 1988)                 work/raw_paleo/ferret/data/etopo5.cdf
+#   ice margins of PaleoMIST 1.0 (Gowan et al. 2021)   work/raw_paleo/icesheet/global/<region>/margins/<years>.gmt
+#   sea-level stack (Spratt & Lisiecki 2016)           work/raw_paleo/folio/data-raw/spratt2016.txt
+import json, base64, os, numpy as np
 from PIL import Image, ImageDraw
 from scipy.io import netcdf_file
+from common import WORK, BUILD, SITE
 
-RAW = '/home/user/adna/raw_paleo/'
-SITE = '/home/user/adna/site/data/'
+RAW = os.path.join(WORK, 'raw_paleo', '')    # clones of NOAA-PMEL/FerretDatasets, evangowan/icesheet, tesselle/folio
+os.makedirs(BUILD + 'paleo', exist_ok=True)
 ICE_REGIONS = ['North_America', 'Eurasia', 'Antarctica', 'Patagonia']
 ICE_STEP, ICE_OLDEST = 2500, 80000
 DEEPEST = 150                      # metres; nothing deeper is ever exposed
@@ -109,7 +110,7 @@ for years in range(0, ICE_OLDEST + 1, ICE_STEP):
     frames.append(varint_runs(ice.reshape(-1)))
     area = float((ice * np.cos(np.radians(LAT))).sum() / np.cos(np.radians(LAT)).sum())
     cover.append(round(area * 100, 2))
-    if years in (0, 20000, 60000): img.point(lambda v: v * 255).resize((1024, 512)).save('/home/user/adna/build/paleo/ice_%d.png' % years)
+    if years in (0, 20000, 60000): img.point(lambda v: v * 255).resize((1024, 512)).save(BUILD + 'paleo/ice_%d.png' % years)
 
 json.dump({'width': W, 'height': H, 'depth_check': check, 'deepest': DEEPEST,
            'sea_step_years': 1000, 'sea_metres': sea,
@@ -125,4 +126,4 @@ for drop in (20, 60, 120, 130):
     print('drop', drop, 'm exposes', round(float((exposed * np.cos(np.radians(LAT))).sum() / np.cos(np.radians(LAT)).sum()) * 510.0, 1), 'million km2')
 # previews: the world at -120 m
 show = np.where(land == 1, 120, 20).astype(np.uint8); show[(depth > 0) & (depth <= 120)] = 220
-Image.fromarray(show, 'L').resize((1536, 768)).save('/home/user/adna/build/paleo/exposed_120.png')
+Image.fromarray(show, 'L').resize((1536, 768)).save(BUILD + 'paleo/exposed_120.png')

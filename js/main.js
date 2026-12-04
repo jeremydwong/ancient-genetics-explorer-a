@@ -154,7 +154,7 @@ function events_init() {
 }
 
 async function main() {
-  $('tab_body').innerHTML = '<p class="note">Loading the map and 21,000 people…</p>';
+  $('tab_body').innerHTML = '<p class="note">Loading the map and the people…</p>';
   try {
     var files = await Promise.all([fetch_json('data/world.json'), fetch_json('data/panel.json'), fetch_json('data/pubs.json')]);
     var world = files[0];

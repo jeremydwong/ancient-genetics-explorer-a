@@ -4,7 +4,6 @@ from common import *
 from tables import REFS, TRAITS, TRAIT_CATEGORIES
 from fstats import *
 
-SITE = '/home/user/adna/site/data/'
 DEEP_SNPS, LIGHT_STEP, BLOCK_CM = 96000, 6, 5.0
 PACK_SIZE = 96
 
@@ -26,7 +25,7 @@ def person_record(x):
     lat, lon = x[A_LAT], x[A_LON]
     has_place = lat not in ('..', '') and lon not in ('..', '')
     cov = x[A_COVERAGE]
-    y = x[34] if not x[34].startswith('n/a') and x[34] != '..' else ''
+    y = x[A_Y_TERMINAL] if not x[A_Y_TERMINAL].startswith('n/a') and x[A_Y_TERMINAL] != '..' else ''
     mt = x[A_MT] if not x[A_MT].startswith('n/a') and x[A_MT] != '..' else ''
     qc = 0 if x[A_ASSESS].upper() in ('PASS', 'MERGE_PASS') else (1 if 'PROVISIONAL_PASS' in x[A_ASSESS].upper() else 2)
     return dict(id=x[A_ID], group=x[A_GROUP], locality=x[A_LOCALITY] if x[A_LOCALITY] != '..' else '',
@@ -242,6 +241,6 @@ write_json('panel.json', dict(
                  damage_prone=((snp2m['alt'][trait_index[k]] if trait_effect_is_ref[k] else snp2m['ref'][trait_index[k]]) + t[4]) in ('CT', 'GA')) for k, t in enumerate(TRAITS)],
     trait_categories=[dict(key=k, name=n) for k, n in TRAIT_CATEGORIES],
     height=dict(snps=len(pgs_index), source='PGS Catalog PGS005281 (12,111 height variants from Yengo et al. 2022)'),
-    release='AADR v66.p1 (June 2026)'))
+    release=RELEASE, release_tag=RELEASE_TAG, source_version=SOURCE_VERSION))
 pickle.dump(dict(people=people, people2=people2, light=light, light2=light2, light_snps=light_snps, deep=deep), open(BUILD + 'stage_b.pkl', 'wb'))
 os.system('du -sh ' + SITE + ' ' + SITE + 'geno ' + SITE + 'ref; ls ' + SITE + 'geno | wc -l; ls -la ' + SITE)

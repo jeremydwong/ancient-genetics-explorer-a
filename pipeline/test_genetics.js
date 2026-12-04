@@ -1,6 +1,8 @@
 // Check the browser statistics against the numpy reference on the real files.
-const fs = require('fs'); const G = require('/home/user/adna/site/js/genetics.js');
-const D = '/home/user/adna/site/data/';
+// usage: node test_genetics.js [data folder]
+const fs = require('fs'); const path = require('path');
+const G = require(path.join(__dirname, '..', 'js', 'genetics.js'));
+const D = path.join(process.argv[2] || path.join(__dirname, '..', 'data'), '/');
 const panel = JSON.parse(fs.readFileSync(D + 'panel.json'));
 const block_deep = new Uint16Array(panel.deep_snps); let k = 0;
 panel.block_sizes.forEach((size, b) => { for (let i = 0; i < size; i++) block_deep[k++] = b; });

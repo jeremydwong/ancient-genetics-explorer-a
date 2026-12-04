@@ -34,9 +34,51 @@ the page fetches its data files.
 | `js/globe.js` | the software-rendered globe |
 | `js/view.js`, `js/charts.js`, `js/panels.js`, `js/main.js` | drawing, the side panel, and the two switchboards for clicks and changes |
 | `data/` | sample table, reference-population allele frequencies, genome packs, map, ice and sea level |
-| `pipeline/` | the scripts that built `data/` from the public sources. Paths inside them are those of the machine they ran on |
+| `pipeline/` | the scripts that build `data/` from the public sources; `update.py` runs them against the newest release |
 
 The code is written in a plain, data-driven style: global tables, free functions, no classes and no framework.
+
+## Where the genetic data lives
+
+Everything the page shows is in `data/`, as static files built ahead of time. The page never
+contacts an outside server for genetic data, and it holds no raw sequence: only genotypes, that is,
+which allele each person carries at chosen SNPs.
+
+| File | What it holds | When the page fetches it |
+|------|---------------|--------------------------|
+| `data/samples_1.json`, `samples_2.json` | one row per person: place, date, data type, haplogroups, and the genotype at each trait variant | at start (dataset 2 on request) |
+| `data/ref/<population>.json` | allele counts of one reference population at 96,000 SNPs | the first time an experiment or sweep uses that population |
+| `data/geno/a000.json` … | packs of 96 individual genomes at 16,000 SNPs, 2 bits per genotype | the first time a person in that pack is selected or compared; a sweep fetches all of them |
+| `data/panel.json` | the SNP panel's blocks, the list of packs and references, trait definitions, the release name | at start |
+
+So clicking a person does fetch that person's genome on demand, but from this site's own `data/geno/`
+folder, and only for the roughly 5,500 people whose genomes were packed. For the rest the page uses
+the best-covered member of the same group as a stand-in and says so.
+
+## Updating the data
+
+`pipeline/update.py` asks Harvard Dataverse whether a newer AADR release exists, and if so downloads
+it, rebuilds `data/`, checks the result and reports what changed.
+
+```bash
+python3 pipeline/update.py --check
+```
+
+```bash
+python3 pipeline/update.py
+```
+
+`--check` makes one small request and needs only Python (exit code 10 means a newer release is out).
+The full run needs numpy, about 20 GB of free disk and a few minutes after the download; the
+release is kept in `pipeline/work/`, which git ignores, and an interrupted download resumes. It does
+not publish anything: look at the site locally, then commit and push `data/`.
+
+New releases tend to rename files, move annotation columns and rename groups. The script stops
+before touching `data/` when that happens and says which table to edit (`WANTED` in `update.py`,
+the column numbers in `common.py`, or the group patterns in `tables.py`).
+
+The map, ice sheets and sea level (`world.json`, `depth.png`, `paleo.json`) do not depend on the
+release; `make_land_mask.py` and `stage_d.py` built them.
 
 ## Data and sources
 

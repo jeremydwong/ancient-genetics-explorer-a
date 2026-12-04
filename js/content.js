@@ -383,7 +383,7 @@ var FST_SCALE = [
 // ---------------------------------------------------------------- about the data
 
 var ABOUT = [
-  'Genotypes and sample information come from the Allen Ancient DNA Resource (AADR), version 66, released by David Reich\'s laboratory at Harvard in June 2026 under a CC0 public-domain dedication.[mallick2024] It compiles published genomes from hundreds of studies; each sample here links to its source paper.',
+  'Genotypes and sample information come from the Allen Ancient DNA Resource (AADR), released by David Reich\'s laboratory at Harvard under a CC0 public-domain dedication.[mallick2024] The release this page was built from is named under these paragraphs. It compiles published genomes from hundreds of studies; each sample here links to its source paper.',
   'The full resource holds 23,000 samples at up to 2 million SNPs, about 12 GB. This page carries every sample\'s location, date and trait variants, but only a subset of genome-wide data: allele frequencies for 57 reference populations at 96,000 SNPs, and about 5,500 individual genomes at 16,000 SNPs (the best-covered two or three individuals of every group). Results agree in direction with the published ones but have wider error bars.',
   'SNPs were taken from the release\'s "compatibility" panel, chosen by its authors to behave consistently across capture, shotgun and array data. Samples flagged as contaminated were left out. Where one individual appears more than once, the version with the most data was kept.',
   'Height weights are score PGS005281 from the PGS Catalog, the 12,111 height variants of Yengo et al. 2022;[yengo2022] 7,435 of them are on the panel. Scores are in units of the spread among present-day Europeans.',

@@ -2,9 +2,10 @@
 # Browser side: mask[y*W + x] is 1 on land. Runs alternate sea, land, sea, ... per image.
 import json, base64, numpy as np
 from PIL import Image, ImageDraw
+from common import BUILD, SITE
 
 W, H = 4096, 2048
-land = json.load(open('/home/user/adna/build/land.geojson'))
+land = json.load(open(BUILD + 'land.geojson'))
 img = Image.new('L', (W, H), 0)
 draw = ImageDraw.Draw(img)
 
@@ -44,8 +45,8 @@ for r in runs.tolist():
     while r >= 128: out.append((r & 127) | 128); r >>= 7
     out.append(r)
 blob = base64.b64encode(bytes(out)).decode()
-lines = json.load(open('/home/user/adna/build/world_lines.json'))
+lines = json.load(open(BUILD + 'world_lines.json'))
 json.dump(dict(mask_width=W, mask_height=H, mask_runs=blob, lines=lines),
-          open('/home/user/adna/site/data/world.json', 'w'), separators=(',', ':'))
+          open(SITE + 'world.json', 'w'), separators=(',', ':'))
 print('land fraction', mask.mean(), 'runs', len(runs), 'b64 bytes', len(blob))
-img.point(lambda v: v * 255).resize((1024, 512)).save('/home/user/adna/build/land_preview.png')
+img.point(lambda v: v * 255).resize((1024, 512)).save(BUILD + 'land_preview.png')

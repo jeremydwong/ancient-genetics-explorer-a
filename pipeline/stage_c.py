@@ -24,6 +24,6 @@ scale = [dict(label=l, value=between(a, b)) for l, a, b in [
     ('a person and a Neanderthal', 'French', 'Altai_Neanderthal'),
 ]]
 print(scale)
-panel = json.load(open('/home/user/adna/site/data/panel.json'))
+panel = json.load(open(SITE + 'panel.json'))
 panel['distance_scale'] = scale
-json.dump(panel, open('/home/user/adna/site/data/panel.json', 'w'), separators=(',', ':'), ensure_ascii=False)
+json.dump(panel, open(SITE + 'panel.json', 'w'), separators=(',', ':'), ensure_ascii=False)

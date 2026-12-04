@@ -1,0 +1,3 @@
+pipeline/work/
+__pycache__/
+*.pyc

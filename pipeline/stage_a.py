@@ -3,8 +3,8 @@ import numpy as np, collections, random, pickle
 from common import *
 
 random.seed(7)
-header, rows = read_anno(RAW + '2M.anno.now')
-ind_ids = read_ind(RAW + '2M.ind.now')
+header, rows = read_anno(RAW + '2M.anno')
+ind_ids = read_ind(RAW + '2M.ind')
 ind_index_of = {g: i for i, g in enumerate(ind_ids)}
 print('anno rows', len(rows), 'ind', len(ind_ids))
 
