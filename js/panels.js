@@ -259,7 +259,7 @@ function story_step_run(story_key, step_index) {
 
 // ---------------------------------------------------------------- tab: compare A and B
 
-var Compare = { key: '', busy: false, pair: null, groups: null, error: '' };
+var Compare = { key: '', busy: false, pair: null, groups: null, error: '', packs: [] };    // packs: { pack, was_here } for A's and B's genomes
 
 function person_card_html(slot, letter) {
   var i = Picked[slot];
@@ -296,10 +296,14 @@ function person_card_html(slot, letter) {
 // Runs in the background the first time a new pair is shown, then re-renders.
 async function compare_run() {
   var key = Picked.a + ':' + Picked.b;
-  Compare.key = key; Compare.busy = true; Compare.pair = null; Compare.groups = null; Compare.error = '';
+  Compare.key = key; Compare.busy = true; Compare.pair = null; Compare.groups = null; Compare.error = ''; Compare.packs = [];
   try {
     var a = person_stand_in(Picked.a), b = person_stand_in(Picked.b);
     if (a >= 0 && b >= 0 && a !== b) {
+      [a, b].forEach(function (person) {
+        var pack = Samples.pack[person];
+        if (!Compare.packs.some(function (p) { return p.pack === pack; })) Compare.packs.push({ pack: pack, was_here: Packs.state[pack] === 2 });
+      });
       await genomes_load([a, b]);
       Compare.pair = pair_mismatch(Samples.genome[a], Samples.genome[b], Panel.light_snps);
     }
@@ -319,7 +323,7 @@ function compare_html() {
   var a = Picked.a, b = Picked.b;
   if (Compare.key !== a + ':' + b) { compare_run(); }
   var html = '<h3>How different are their genomes?</h3>';
-  if (Compare.busy) return html + '<p class="note">Loading their genomes…</p>';
+  if (Compare.busy) return html + '<p class="note">Fetching their genomes' + (Compare.packs.length ? ': ' + Compare.packs.map(function (p) { return Panel.packs[p.pack]; }).join(', ') : '') + '…</p>';
   if (Compare.error) return html + '<p class="warn">' + esc(Compare.error) + '</p>';
 
   if (Compare.pair && Compare.pair.sites >= 300) {
@@ -342,8 +346,53 @@ function compare_html() {
             '<div class="big">' + f.value.toFixed(3) + ' <small>± ' + f.se.toFixed(3) + '</small></div>' +
             '<p class="note">For scale, ' + esc(nearest.label) + ' today: ' + nearest.value.toFixed(3) + '.</p></div>';
   }
+  html += compare_source_html();
   html += '<p><button class="btn" data-action="lab-use-picks">Test A and B in an experiment →</button></p>';
   return html;
+}
+
+// Which of the things on screen were already in the browser, which were fetched for this pair,
+// which were computed here, and which are not on the site at all.
+function compare_source_html() {
+  var genomes = 0, table_bytes = 0, k;
+  for (k = 0; k < Samples.count; k++) if (Samples.pack[k] >= 0) genomes++;
+  Datasets.forEach(function (d) { if (d.loaded) table_bytes += Fetched.size[d.file] || 0; });
+
+  var steps = [fill(PANEL_TEXT.source_record, { people: number_text(Samples.count), table_size: bytes_text(table_bytes) })];
+  if (Compare.packs.length) {
+    var files = Compare.packs.map(function (p) {
+      var name = Panel.packs[p.pack];
+      return 'the file <span class="mono">' + esc(name) + '</span> (' + bytes_text(Fetched.size['data/geno/' + name]) + ', ' +
+             (p.was_here ? 'already here from earlier' : 'fetched for this comparison') + ')';
+    }).join(' and ');
+    var genome = fill(PANEL_TEXT.source_genome, { snps: number_text(Panel.light_snps), genome_size: bytes_text(Panel.light_snps / 4), packs: files });
+    ['a', 'b'].forEach(function (slot) {
+      var person = Picked[slot], stand_in = person_stand_in(person);
+      if (stand_in >= 0 && stand_in !== person) genome += ' ' + fill(PANEL_TEXT.source_stand_in, {
+        id: '<span class="mono">' + esc(Samples.id[person]) + '</span>', carried: number_text(genomes), stand_in: '<span class="mono">' + esc(Samples.id[stand_in]) + '</span>' });
+    });
+    steps.push(genome);
+  }
+  if (Compare.pair && Compare.pair.sites >= 300) {
+    steps.push(fill(PANEL_TEXT.source_compute, { sites: number_text(Compare.pair.sites) }));
+    steps.push(PANEL_TEXT.source_ready);
+  }
+  if (Compare.groups) steps.push(PANEL_TEXT.source_groups);
+  steps.push(PANEL_TEXT.source_absent);
+
+  return '<details class="source" open><summary>' + PANEL_TEXT.source_title + '</summary><ol>' +
+         steps.map(function (step) { return '<li>' + rich(step) + '</li>'; }).join('') + '</ol>' +
+         '<p class="note">' + data_ledger_text() + '</p></details>';
+}
+
+// One line on what this tab holds right now.
+function data_ledger_text() {
+  var genomes = 0, packs_loaded = 0, k;
+  for (k = 0; k < Samples.count; k++) if (Samples.genome[k]) genomes++;
+  for (k = 0; k < Packs.state.length; k++) if (Packs.state[k] === 2) packs_loaded++;
+  return fill(PANEL_TEXT.data_ledger, {
+    people: number_text(Samples.count), packs_loaded: packs_loaded, packs_total: Panel.packs.length, genomes: number_text(genomes),
+    refs_loaded: Object.keys(Refs.deep).length, refs_total: Panel.refs.length, fetched: bytes_text(Fetched.bytes) });
 }
 
 function trait_compare_html() {
@@ -893,7 +942,8 @@ TAB_HTML.glossary = function () {
       return '<dt><span class="dot" style="background:' + kind.color + '"></span> ' + esc(kind.name) + note_link(k) + '</dt><dd>' + esc(kind.about) + '</dd>';
     }).join('') + '</dl>' +
     '<h3>About the data</h3><div class="read">' + ABOUT.map(function (p) { return '<p style="font-size:14px">' + rich(p) + '</p>'; }).join('') + '</div>' +
-    '<p class="note">' + esc(Panel.release) + ' · <a href="https://doi.org/10.7910/DVN/FFIDCW" target="_blank" rel="noopener">Harvard Dataverse</a></p>';
+    '<p class="note">' + esc(Panel.release) + ' · <a href="https://doi.org/10.7910/DVN/FFIDCW" target="_blank" rel="noopener">Harvard Dataverse</a></p>' +
+    '<p class="note">' + data_ledger_text() + '</p>';
 };
 
 // ---------------------------------------------------------------- definitions that pop up

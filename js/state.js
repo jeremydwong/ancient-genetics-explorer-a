@@ -147,10 +147,26 @@ function calendar_text(bp) {
 }
 function signed(x, digits) { return (x >= 0 ? '+' : '−') + Math.abs(x).toFixed(digits); }
 
+// Every data file comes through here, so we can say afterwards what was fetched and how big it was.
+var Fetched = { bytes: 0, size: {} };     // size: path -> bytes
+
 async function fetch_json(path) {
   var response = await fetch(path);
   if (!response.ok) throw new Error('Could not load ' + path + ' (' + response.status + ')');
-  return response.json();
+  var text = await response.text();
+  Fetched.size[path] = text.length;
+  Fetched.bytes += text.length;
+  return JSON.parse(text);
+}
+
+function bytes_text(n) {
+  if (!(n >= 0)) return 'size unknown';
+  return n < 1e6 ? Math.max(1, Math.round(n / 1e3)) + ' KB' : (n / 1e6).toFixed(1) + ' MB';
+}
+
+// "%people% people" with { people: '21,102' } becomes "21,102 people".
+function fill(text, values) {
+  return text.replace(/%([a-z_]+)%/g, function (all, name) { return name in values ? values[name] : all; });
 }
 function next_frame() { return new Promise(function (resolve) { requestAnimationFrame(resolve); }); }
 
