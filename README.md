@@ -50,10 +50,25 @@ which allele each person carries at chosen SNPs.
 | `data/ref/<population>.json` | allele counts of one reference population at 96,000 SNPs | the first time an experiment or sweep uses that population |
 | `data/geno/a000.json` … | packs of 96 individual genomes at 16,000 SNPs, 2 bits per genotype | the first time a person in that pack is selected or compared; a sweep fetches all of them |
 | `data/panel.json` | the SNP panel's blocks, the list of packs and references, trait definitions, the release name | at start |
+| `data/harvard.json` | where each person's record sits inside the release files at Harvard Dataverse, and where this page's SNPs sit inside a record | the first time a whole record is asked for |
 
 So clicking a person does fetch that person's genome on demand, but from this site's own `data/geno/`
 folder, and only for the roughly 5,500 people whose genomes were packed. For the rest the page uses
 the best-covered member of the same group as a stand-in and says so.
+
+## Whole records, live from Harvard Dataverse
+
+The release's genotype files hold one fixed-size record per person: 2,142,271 positions at two bits
+each, 536 KB. Dataverse accepts ranged requests from other sites, so the Compare tab can ask it for
+one person's slice of the 12 GB file ("Fetch whole record from Harvard"). The page then uses that
+person's own data instead of a stand-in, on a 96,000-SNP panel instead of 16,000, in comparisons,
+experiments and sweeps. This works for all 25,600 people, not only the 5,500 whose genomes the site
+carries. The Glossary tab can also ask Dataverse which release is the newest.
+
+Nothing is fetched from Harvard until a visitor presses one of those buttons. The page refuses any
+reply that is not the exact slice of the exact file it was built from, so after a new release the
+buttons report that the site needs rebuilding. Hosts that forbid pages from contacting other
+servers (Claude's artifact viewer is one) show a message instead.
 
 ## Updating the data
 

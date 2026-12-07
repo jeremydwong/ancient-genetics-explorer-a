@@ -35,6 +35,8 @@ function action_run(name, data) {
     case 'lab-vary':      lab_vary(data.scope); break;
     case 'lab-fst-close': Lab.fst = null; panel_render(); break;
     case 'lab-use-picks': lab_use_picks(); break;
+    case 'harvard-fetch': harvard_fetch_slots(data.slot === 'both' ? ['a', 'b'] : [data.slot]); break;
+    case 'harvard-release': harvard_release_ask(); break;
 
     // traits
     case 'trait':         trait_pick(data.key); if (!TraitUI.multi) $('tab_body').scrollTop = 0; if (data.open) { Tab.back_to_story = null; tab_open('traits'); } else panel_render(); break;

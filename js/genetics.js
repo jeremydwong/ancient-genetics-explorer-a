@@ -26,6 +26,34 @@ function genome_at(packed, snp) {
   return (packed[snp >> 2] >> ((snp & 3) * 2)) & 3;
 }
 
+// A whole record from the release file is also 2 bits per SNP, but HIGH bits first, and it covers
+// every SNP of the release, not only this page's. These two functions bridge the formats.
+function record_genotype(record, snp) {
+  return (record[snp >> 2] >> (6 - 2 * (snp & 3))) & 3;
+}
+
+// Pick every step-th SNP of index out of a record and pack it the way the page's genome files are.
+function record_to_packed(record, index, step) {
+  var n = Math.floor((index.length + step - 1) / step);
+  var packed = new Uint8Array((n + 3) >> 2).fill(255);           // 255 = four missing genotypes
+  for (var k = 0; k < n; k++) {
+    var shift = (k & 3) * 2;
+    packed[k >> 2] = (packed[k >> 2] & ~(3 << shift)) | (record_genotype(record, index[k * step]) << shift);
+  }
+  return packed;
+}
+
+// A rising list of whole numbers stored as the gaps between them, each gap as a varint.
+function varint_deltas_decode(bytes) {
+  var out = [], value = 0, gap = 0, shift = 0;
+  for (var i = 0; i < bytes.length; i++) {
+    gap |= (bytes[i] & 127) << shift;
+    if (bytes[i] & 128) { shift += 7; continue; }
+    value += gap; out.push(value); gap = 0; shift = 0;
+  }
+  return Uint32Array.from(out);
+}
+
 function counts_make(snp_count) {
   return { count: new Float32Array(snp_count), total: new Float32Array(snp_count) };
 }
@@ -238,5 +266,5 @@ function sweep_person(prepared, packed, block_of_snp, block_count, scratch_num, 
 }
 
 if (typeof module !== 'undefined') module.exports = {
-  bytes_from_base64, genome_at, counts_make, counts_add_genome, counts_from_bytes, jackknife,
+  bytes_from_base64, genome_at, record_genotype, record_to_packed, varint_deltas_decode, counts_make, counts_add_genome, counts_from_bytes, jackknife,
   stat_f4, stat_f3, stat_fst, pair_mismatch, sweep_prepare_f4, sweep_prepare_outgroup_f3, sweep_person };

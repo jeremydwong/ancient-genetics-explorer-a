@@ -259,7 +259,7 @@ function story_step_run(story_key, step_index) {
 
 // ---------------------------------------------------------------- tab: compare A and B
 
-var Compare = { key: '', busy: false, pair: null, groups: null, error: '', packs: [] };    // packs: { pack, was_here } for A's and B's genomes
+var Compare = { key: '', busy: false, pair: null, groups: null, error: '', packs: [], deep: false };    // packs: { pack, was_here } for A's and B's genomes
 
 function person_card_html(slot, letter) {
   var i = Picked[slot];
@@ -280,6 +280,10 @@ function person_card_html(slot, letter) {
     ['Source', doi ? '<a href="' + esc(doi.trim()) + '" target="_blank" rel="noopener">' + esc(Samples.pub[i]) + '</a>' : esc(Samples.pub[i] || 'unpublished')],
   ];
   if (Samples.height[i] === Samples.height[i]) facts.push([term('polygenic', 'Height score'), signed(Samples.height[i], 2)]);
+  var from_harvard = Harvard.facts[i];
+  if (from_harvard) facts.push(['From Harvard', fill(PANEL_TEXT.harvard_fact, {
+    read: number_text(from_harvard.read), snps: number_text(from_harvard.snps), share: Math.round(100 * from_harvard.read / from_harvard.snps) + '%',
+    bytes: bytes_text(from_harvard.bytes), seconds: (from_harvard.ms / 1000).toFixed(1) })]);
 
   var note = '';
   if (stand_in < 0) note = '<p class="warn">No genome-wide data for this person or their group in the subset, so genome comparisons are unavailable. Trait variants still work.</p>';
@@ -290,22 +294,26 @@ function person_card_html(slot, letter) {
     '<div class="flow" style="margin-top:8px">' +
       '<button class="mini" data-action="fly-person" data-slot="' + slot + '">Show on globe</button>' +
       (stand_in >= 0 ? '<button class="mini" data-action="sweep-closest" data-slot="' + slot + '">Who is closest to ' + letter + '?</button>' : '') +
+      (from_harvard ? '' : '<button class="mini" data-action="harvard-fetch" data-slot="' + slot + '"' + (Harvard.busy ? ' disabled' : '') + '>' + PANEL_TEXT.harvard_button + '</button>') +
       '<button class="mini" data-action="pick-clear" data-slot="' + slot + '">Clear</button></div></div>';
 }
 
 // Runs in the background the first time a new pair is shown, then re-renders.
 async function compare_run() {
-  var key = Picked.a + ':' + Picked.b;
-  Compare.key = key; Compare.busy = true; Compare.pair = null; Compare.groups = null; Compare.error = ''; Compare.packs = [];
+  var key = compare_key();
+  Compare.key = key; Compare.busy = true; Compare.pair = null; Compare.groups = null; Compare.error = ''; Compare.packs = []; Compare.deep = false;
   try {
     var a = person_stand_in(Picked.a), b = person_stand_in(Picked.b);
     if (a >= 0 && b >= 0 && a !== b) {
       [a, b].forEach(function (person) {
         var pack = Samples.pack[person];
+        if (pack < 0 || Harvard.deep[person]) return;      // this genome did not come from one of the site's files
         if (!Compare.packs.some(function (p) { return p.pack === pack; })) Compare.packs.push({ pack: pack, was_here: Packs.state[pack] === 2 });
       });
       await genomes_load([a, b]);
-      Compare.pair = pair_mismatch(Samples.genome[a], Samples.genome[b], Panel.light_snps);
+      Compare.deep = !!(Harvard.deep[a] && Harvard.deep[b]);
+      Compare.pair = Compare.deep ? pair_mismatch(Harvard.deep[a], Harvard.deep[b], Panel.deep_snps)
+                                  : pair_mismatch(Samples.genome[a], Samples.genome[b], Panel.light_snps);
     }
     var group_a = Samples.group[Picked.a], group_b = Samples.group[Picked.b];
     if (group_a !== group_b && pop_people({ group: group_a }).length && pop_people({ group: group_b }).length) {
@@ -319,9 +327,41 @@ async function compare_run() {
   if (Tab.current === 'explore') panel_render();
 }
 
+// A comparison is redone when either person changes, or when a whole record arrives from Harvard.
+function compare_key() { return Picked.a + ':' + Picked.b + ':' + Harvard.records; }
+
+async function harvard_fetch_slots(slots) {
+  Harvard.busy = true; Harvard.error = '';
+  panel_render();
+  try { for (var k = 0; k < slots.length; k++) if (Picked[slots[k]] >= 0) await harvard_fetch(Picked[slots[k]]); }
+  catch (error) { Harvard.error = error.message; }
+  Harvard.busy = false;
+  panel_render();
+}
+
+async function harvard_release_ask() {
+  Harvard.busy = true; Harvard.error = '';
+  panel_render();
+  try { await harvard_release(); }
+  catch (error) { Harvard.error = error.message; }
+  Harvard.busy = false;
+  panel_render();
+}
+
+// The offer to fetch both whole records, its progress, its failure, or what it achieved.
+function harvard_offer_html() {
+  var have_a = !!Harvard.deep[Picked.a], have_b = !!Harvard.deep[Picked.b];
+  var numbers = { snps: number_text(Panel.light_snps), deep: number_text(Panel.deep_snps) };
+  if (Harvard.busy) return '<p class="note">' + PANEL_TEXT.harvard_busy + '</p>';
+  var html = Harvard.error ? '<p class="warn">' + esc(Harvard.error) + '</p>' : '';
+  if (have_a && have_b) return html + '<p class="note">' + fill(PANEL_TEXT.harvard_done, numbers) + '</p>';
+  return html + '<p class="note">' + fill(PANEL_TEXT.harvard_why, numbers) + '</p>' +
+         '<p><button class="btn" data-action="harvard-fetch" data-slot="both">' + PANEL_TEXT.harvard_both + '</button></p>';
+}
+
 function compare_html() {
   var a = Picked.a, b = Picked.b;
-  if (Compare.key !== a + ':' + b) { compare_run(); }
+  if (Compare.key !== compare_key()) { compare_run(); }
   var html = '<h3>How different are their genomes?</h3>';
   if (Compare.busy) return html + '<p class="note">Fetching their genomes' + (Compare.packs.length ? ': ' + Compare.packs.map(function (p) { return Panel.packs[p.pack]; }).join(', ') : '') + '…</p>';
   if (Compare.error) return html + '<p class="warn">' + esc(Compare.error) + '</p>';
@@ -346,6 +386,7 @@ function compare_html() {
             '<div class="big">' + f.value.toFixed(3) + ' <small>± ' + f.se.toFixed(3) + '</small></div>' +
             '<p class="note">For scale, ' + esc(nearest.label) + ' today: ' + nearest.value.toFixed(3) + '.</p></div>';
   }
+  html += harvard_offer_html();
   html += compare_source_html();
   html += '<p><button class="btn" data-action="lab-use-picks">Test A and B in an experiment →</button></p>';
   return html;
@@ -373,6 +414,13 @@ function compare_source_html() {
     });
     steps.push(genome);
   }
+  var from_harvard = ['a', 'b'].filter(function (slot) { return Harvard.facts[Picked[slot]]; });
+  if (from_harvard.length) {
+    var first = Harvard.facts[Picked[from_harvard[0]]];
+    steps.push(fill(PANEL_TEXT.source_harvard, {
+      who: from_harvard.map(function (slot) { var f = Harvard.facts[Picked[slot]]; return '<span class="mono">' + esc(Samples.id[Picked[slot]]) + '</span> (' + bytes_text(f.bytes) + ')'; }).join(' and '),
+      file_size: (first.file_bytes / 1e9).toFixed(1) + ' GB', snps: number_text(first.snps), deep: number_text(Panel.deep_snps) }));
+  }
   if (Compare.pair && Compare.pair.sites >= 300) {
     steps.push(fill(PANEL_TEXT.source_compute, { sites: number_text(Compare.pair.sites) }));
     steps.push(PANEL_TEXT.source_ready);
@@ -385,6 +433,13 @@ function compare_source_html() {
          '<p class="note">' + data_ledger_text() + '</p></details>';
 }
 
+function release_ask_html() {
+  if (Harvard.busy) return '<p class="note">' + PANEL_TEXT.harvard_busy + '</p>';
+  var html = Harvard.error ? '<p class="warn">' + esc(Harvard.error) + '</p>' : '';
+  if (Harvard.release) html += '<p class="note">' + esc(fill(Harvard.release.is_newer ? PANEL_TEXT.release_newer : PANEL_TEXT.release_same, Harvard.release)) + '</p>';
+  return html + '<p><button class="mini" data-action="harvard-release">' + PANEL_TEXT.release_button + '</button></p>';
+}
+
 // One line on what this tab holds right now.
 function data_ledger_text() {
   var genomes = 0, packs_loaded = 0, k;
@@ -392,7 +447,8 @@ function data_ledger_text() {
   for (k = 0; k < Packs.state.length; k++) if (Packs.state[k] === 2) packs_loaded++;
   return fill(PANEL_TEXT.data_ledger, {
     people: number_text(Samples.count), packs_loaded: packs_loaded, packs_total: Panel.packs.length, genomes: number_text(genomes),
-    refs_loaded: Object.keys(Refs.deep).length, refs_total: Panel.refs.length, fetched: bytes_text(Fetched.bytes) });
+    refs_loaded: Object.keys(Refs.deep).length, refs_total: Panel.refs.length, fetched: bytes_text(Fetched.bytes),
+    harvard: Harvard.records ? fill(PANEL_TEXT.data_ledger_harvard, { records: Harvard.records, bytes: bytes_text(Harvard.bytes) }) : '' });
 }
 
 function trait_compare_html() {
@@ -473,7 +529,7 @@ async function lab_run() {
       if (pops[k].group === '') throw new Error('Type a group label for slot ' + mode.slots[k] + '.');
       for (var j = 0; j < k; j++) if (pop_same(pops[j], pops[k])) throw new Error('Slots ' + mode.slots[j] + ' and ' + mode.slots[k] + ' hold the same population. Each slot needs a different one.');
     }
-    var deep = pops.every(function (p) { return !!p.ref; }), counts = [];
+    var deep = pops.every(pop_has_deep), counts = [];
     for (k = 0; k < pops.length; k++) counts.push(await pop_counts(pops[k], deep));
     var result = lab_stat(mode.key, counts, deep);
     if (!(result.snps >= 500) || result.se !== result.se) {
@@ -579,7 +635,7 @@ function lab_result_html() {
     (Lab.reading ? '<p class="note">' + rich(Lab.reading) + '</p>' : '') +
     lab_diagram_svg(mode.key, pops, r) +
     '<p class="note">' + number_text(r.snps) + ' SNPs, error from a ' + term('jackknife', 'block jackknife') + '. ' +
-      (r.deep ? '' : 'An individual or custom group is involved, so the smaller 16,000-SNP panel was used and the error is larger.') + '</p></div>';
+      (r.deep ? '' : 'An individual or custom group is involved, so the smaller 16,000-SNP panel was used and the error is larger. For a single person, fetching the whole record from Harvard in the Compare tab lifts this to 96,000.') + '</p></div>';
 }
 
 // Swap one slot for every reference population in turn.
@@ -588,7 +644,7 @@ async function lab_vary(scope) {
   Lab.vary = { scope: scope, slot: slot, rows: null };
   panel_render();
   try {
-    var deep = pops.every(function (p, k) { return k === slot || !!p.ref; }), counts = [], rows = [];
+    var deep = pops.every(function (p, k) { return k === slot || pop_has_deep(p); }), counts = [], rows = [];
     for (var k = 0; k < pops.length; k++) counts.push(k === slot ? null : await pop_counts(pops[k], deep));
     for (var r = 0; r < Panel.refs.length; r++) {
       var ref = Panel.refs[r], candidate = { ref: ref.key };
@@ -943,7 +999,7 @@ TAB_HTML.glossary = function () {
     }).join('') + '</dl>' +
     '<h3>About the data</h3><div class="read">' + ABOUT.map(function (p) { return '<p style="font-size:14px">' + rich(p) + '</p>'; }).join('') + '</div>' +
     '<p class="note">' + esc(Panel.release) + ' · <a href="https://doi.org/10.7910/DVN/FFIDCW" target="_blank" rel="noopener">Harvard Dataverse</a></p>' +
-    '<p class="note">' + data_ledger_text() + '</p>';
+    '<p class="note">' + data_ledger_text() + '</p>' + release_ask_html();
 };
 
 // ---------------------------------------------------------------- definitions that pop up

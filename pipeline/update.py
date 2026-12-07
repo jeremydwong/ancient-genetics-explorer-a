@@ -49,7 +49,7 @@ EXTRA = [
 ]
 
 STAGES = ['stage_a.py', 'stage_b.py', 'stage_c.py']
-BUILT_FILES = ['samples_1.json', 'samples_2.json', 'pubs.json', 'panel.json']
+BUILT_FILES = ['samples_1.json', 'samples_2.json', 'pubs.json', 'panel.json', 'harvard.json']
 BUILT_FOLDERS = ['ref', 'geno']
 
 MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
@@ -215,7 +215,17 @@ def build(release):
             for line in lines[-15:]: say('    ' + line)
             return False
         say('  done in %d s' % (time.time() - started))
+    harvard_stamp(release)
     return True
+
+# The page can fetch one person's whole record straight from Dataverse. The build wrote where each
+# person sits in the release files; here we add which Dataverse files those are.
+def harvard_stamp(release):
+    info = json_read(STAGING + 'harvard.json')
+    for entry in info['files']:
+        f = release['files'][entry['raw']]
+        entry.update(file_id=f['id'], file_name=f['name'], file_bytes=f['size'])
+    with open(STAGING + 'harvard.json', 'w') as out: json.dump(info, out, separators=(',', ':'))
 
 
 # ---------------------------------------------------------------- checking the result, and saying what changed
@@ -237,6 +247,10 @@ def result_check():
         if not os.path.exists(STAGING + 'ref/' + ref['key'] + '.json'): problems.append('reference %s has no file' % ref['key'])
         if ref['covered'] < 0.5: problems.append('reference %s has data at only %d%% of SNPs' % (ref['key'], 100 * ref['covered']))
     if 'distance_scale' not in panel: problems.append('panel.json has no distance scale (stage_c did not finish)')
+    for entry in (json_read(STAGING + 'harvard.json') or {}).get('files', [{}]):
+        people_in_file = (entry.get('file_bytes', 0) - 48) / max(entry.get('record_bytes', 1), 1)
+        if not entry.get('file_id') or people_in_file != int(people_in_file) or max(entry['rows']) >= people_in_file:
+            problems.append('harvard.json does not fit the release file %s' % entry.get('raw', '?'))
     for name in ['samples_1.json', 'samples_2.json']:
         new, old = people_of(STAGING, name), people_of(SITE, name)
         if not new: problems.append(name + ' is missing or unreadable')

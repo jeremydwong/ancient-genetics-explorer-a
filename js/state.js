@@ -242,12 +242,12 @@ async function dataset_load(which) {
 
 // ---------------------------------------------------------------- loading genomes
 
-function person_has_genome_file(i) { return Samples.pack[i] >= 0; }
+function person_has_genome_file(i) { return Samples.pack[i] >= 0 || !!Harvard.deep[i]; }
 
 // A person without a genome in this subset is represented by a group-mate who has one.
 function person_stand_in(i) {
   if (i < 0) return -1;
-  if (Samples.pack[i] >= 0) return i;
+  if (Samples.pack[i] >= 0 || Harvard.deep[i]) return i;
   var mates = Groups.members[Samples.group[i]] || [], best = -1, best_gap = 1e18;
   for (var k = 0; k < mates.length; k++) {
     var m = mates[k];
@@ -335,14 +335,90 @@ async function ref_load(key) {
   Refs.light[key] = counts_from_bytes(count, total, Panel.light_step);
 }
 
+// The deep panel is available for reference populations, and for a person whose whole record was fetched.
+function pop_has_deep(pop) { return !!pop.ref || (pop.person >= 0 && !!Harvard.deep[pop.person]); }
+
 async function pop_counts(pop, deep) {
   if (pop.ref) { await ref_load(pop.ref); return deep ? Refs.deep[pop.ref] : Refs.light[pop.ref]; }
+  if (deep && pop_has_deep(pop)) {
+    var own = counts_make(Panel.deep_snps);
+    counts_add_genome(own, Harvard.deep[pop.person], Samples.diploid[pop.person]);
+    return own;
+  }
   var people = pop_people(pop);
   if (!people.length) throw new Error('No genomes for ' + pop_label(pop) + ' in this subset.');
   await genomes_load(people);
   var counts = counts_make(Panel.light_snps);
   for (var k = 0; k < people.length; k++) counts_add_genome(counts, Samples.genome[people[k]], Samples.diploid[people[k]]);
   return counts;
+}
+
+// ---------------------------------------------------------------- whole records, straight from Harvard Dataverse
+//
+// The release keeps one fixed-size record per person, so we can ask Dataverse for one person's slice
+// of a 12 GB file. data/harvard.json says which file, which slice, and where this page's SNPs sit in it.
+
+var Harvard = {
+  info: null,
+  deep: {},        // person -> their genome on the deep panel, packed like the light one
+  facts: {},       // person -> { read, snps, bytes, ms }
+  records: 0, bytes: 0,
+  busy: false, error: '',
+  release: null,   // the newest release, once asked for: { tag, version, date, is_newer }
+};
+
+async function harvard_info() {
+  if (!Harvard.info) {
+    var info = await fetch_json('data/harvard.json');
+    info.files.forEach(function (file) { file.deep = varint_deltas_decode(bytes_from_base64(file.deep_index)); });
+    Harvard.info = info;
+  }
+  return Harvard.info;
+}
+
+async function harvard_request(url, options) {
+  try { return await fetch(url, options); }
+  catch (error) { throw new Error(PANEL_TEXT.harvard_blocked); }
+}
+
+async function harvard_fetch(person) {
+  if (Harvard.deep[person]) return;
+  var info = await harvard_info();
+  var second = Samples.dataset[person] === 2;
+  var file = info.files[second ? 1 : 0], row = file.rows[person - (second ? Dataset2_first_row : 0)];
+  var start = info.header_bytes + file.record_bytes * row, started = performance.now();
+
+  var response = await harvard_request(info.host + '/api/access/datafile/' + file.file_id,
+                                       { headers: { Range: 'bytes=' + start + '-' + (start + file.record_bytes - 1) } });
+  var whole_file = +((response.headers.get('content-range') || '').split('/')[1] || file.file_bytes);
+  if (response.status !== 206 || whole_file !== file.file_bytes) {
+    if (response.body) response.body.cancel();          // never read a reply that is not the slice we asked for
+    throw new Error(PANEL_TEXT.harvard_changed);
+  }
+  var record = new Uint8Array(await response.arrayBuffer());
+  if (record.length !== file.record_bytes) throw new Error(PANEL_TEXT.harvard_changed);
+
+  var read = 0;
+  for (var s = 0; s < file.snps; s++) if (record_genotype(record, s) !== 3) read++;
+  Harvard.deep[person] = record_to_packed(record, file.deep, 1);
+  Samples.genome[person] = record_to_packed(record, file.deep, Panel.light_step);
+  Harvard.facts[person] = { read: read, snps: file.snps, bytes: record.length, file_bytes: file.file_bytes, ms: performance.now() - started };
+  Harvard.records++; Harvard.bytes += record.length;
+}
+
+// Ask Dataverse which release is the newest. The release's name is the start of its file names: "v66.p1_...".
+async function harvard_release() {
+  var info = await harvard_info();
+  var response = await harvard_request(info.host + '/api/datasets/:persistentId/?persistentId=' + info.dataset);
+  if (!response.ok) throw new Error(PANEL_TEXT.harvard_blocked);
+  var version = (await response.json()).data.latestVersion, tally = {}, tag = '?';
+  version.files.forEach(function (f) {
+    var m = /^(v\d+(?:\.[A-Za-z0-9]+)*)_/.exec(f.dataFile.filename);
+    if (m) { tally[m[1]] = (tally[m[1]] || 0) + 1; if (tag === '?' || tally[m[1]] > tally[tag]) tag = m[1]; }
+  });
+  var number = version.versionNumber + '.' + version.versionMinorNumber;
+  Harvard.release = { tag: tag, version: number, date: (version.releaseTime || '').slice(0, 10),
+                      is_newer: tag !== Panel.release_tag || number !== Panel.source_version };
 }
 
 // ---------------------------------------------------------------- traits

@@ -242,5 +242,25 @@ write_json('panel.json', dict(
     trait_categories=[dict(key=k, name=n) for k, n in TRAIT_CATEGORIES],
     height=dict(snps=len(pgs_index), source='PGS Catalog PGS005281 (12,111 height variants from Yengo et al. 2022)'),
     release=RELEASE, release_tag=RELEASE_TAG, source_version=SOURCE_VERSION))
+
+# ============================================================ how to fetch one person's whole record from Dataverse
+#
+# A release .geno file is a 48-byte header and then one fixed-size record per person, so a browser
+# can ask Dataverse for the bytes of a single person. harvard.json says which bytes those are, and
+# where the page's deep-panel SNPs sit inside a record. update.py adds the Dataverse file ids.
+def varint_deltas(index):
+    assert np.all(np.diff(index) > 0)
+    out = bytearray(); last = 0
+    for value in index.tolist():
+        gap = value - last; last = value
+        while gap >= 128: out.append((gap & 127) | 128); gap >>= 7
+        out.append(gap)
+    return base64.b64encode(bytes(out)).decode()
+deep_in_ho = np.array([whereho[(c, p)] for c, p in zip(snp2m['chrom'][deep].tolist(), snp2m['pos'][deep].tolist())])
+write_json('harvard.json', dict(
+    host='https://dataverse.harvard.edu', dataset='doi:10.7910/DVN/FFIDCW', release_tag=RELEASE_TAG, header_bytes=48,
+    files=[dict(raw='2M.geno', record_bytes=int(rec2), snps=len(snp2m['name']), rows=[p['geno_row'] for p in people], deep_index=varint_deltas(deep)),
+           dict(raw='HO.geno', record_bytes=int(rech), snps=len(snpho['name']), rows=[p['geno_row'] for p in people2], deep_index=varint_deltas(deep_in_ho))]))
+
 pickle.dump(dict(people=people, people2=people2, light=light, light2=light2, light_snps=light_snps, deep=deep), open(BUILD + 'stage_b.pkl', 'wb'))
 os.system('du -sh ' + SITE + ' ' + SITE + 'geno ' + SITE + 'ref; ls ' + SITE + 'geno | wc -l; ls -la ' + SITE)
